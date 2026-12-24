@@ -5,7 +5,7 @@
 //     --seed 343 --boost 1.3 [--url https://343.casuconsulto.click/embed.html]
 //     [--chrome "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"]
 //     [--width 1920] [--height 1080] [--spectrum-secs 40] [--beat-secs 20]
-//     [--images dir] [--log perf.json] [--duration secs] [--coverage full|v1]
+//     [--images dir] [--log perf.json] [--duration secs] [--coverage autovj|full]
 //     [--dry-run [secs]]
 //
 // how determinism works: one seed drives everything this script controls —
@@ -25,28 +25,24 @@
 // frame boundaries may not. no dependencies: node >= 21 (global WebSocket),
 // headless chrome driven over CDP.
 //
-// coverage (default full): v1 only set autovj + spectrum/beat alternation +
-// gain perturbation, mouse off — so the beat/generative random pool (27 fx,
-// rotate excluded by design) was the whole show: brief default-param flashes,
-// no latching, no scenes, no brushes, fixed mosh/speed/stem vols. the full
-// conductor additionally rotates, all seeded and logged:
-//   * a shuffled deck of all 28 fx envelopes, dealt one trigger at a time
-//     (rotate included, deliberately, never in the random beat pool), with
-//     occasional latched windows + intensity/decay variation on the ten fx
-//     the studio inspector exposes;
-//   * the four DSL scene presets, one per song quarter (seeded order),
-//     returning to generative auto-vj after each;
-//   * all 13 active mouse modes (smear/xray/ripple + 10 brushes) with a
-//     seeded synthetic pointer path, clicks, strength/radius/mirror;
-//   * reactivity spectrum-weighted with pulse and calm windows;
-//   * mosh and speed seeded walks, lfo on with depth/target rotation,
-//     ascii palette/color/layout/scatter/tone/cell rotation, fade styles,
-//     stem volume walks, solo/mute windows, stem swaps, glitch bursts.
-// the engine's own beat/generative fx picks stay engine-random (seeded via
-// Math.random) and are not individually logged; the conductor's logged
-// actions are the provable coverage floor. --coverage v1 reproduces the
-// original v1 behaviour. every run writes a performance log JSON (default
-// <out>.performance.json) with each seeded decision and its song time.
+// coverage (default autovj): the engine's normal auto-vj, seeded — nothing
+// more. generative mode composes every 16-32s (random fx from the 27-fx
+// beat pool, ascii palette/color/cell, stem swaps, fade style, glitch
+// burst), the autonomous director swaps a stem every 9s, and detected
+// beats fire random fx (second fx + burst on strong bass). this script
+// only adds, all seeded and logged: spectrum-weighted reactivity
+// alternation (spectrum/beat only — calm/pulse/off are never used; calm
+// is heavily smoothed with beat-fx off, so it barely responds), gentle
+// gain perturbation around --boost, mouse off (no brush modes), and the
+// custom image set. the seed drives the engine's own auto-vj choices via
+// the Math.random override, so the performance repeats per seed.
+// --coverage full is the earlier opt-in conductor (deck-dealt fx, DSL
+// scenes, brush modes, parameter walks); it is not the default and not
+// what a normal auto-vj performance looks like. --coverage v1 is accepted
+// as an alias for autovj. every run writes a performance log JSON
+// (default <out>.performance.json) with each seeded decision and its
+// song time; engine beat/generative picks are seeded-random and not
+// individually logged.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -100,7 +96,7 @@ function buildSchedule(seed, duration, opts) {
     const rnd = lane(0x9e3779b9);
     let t = 0;
     while (t < D) {
-      push(t, 'gain', { gain: +(opts.boost * (0.92 + rnd() * 0.35)).toFixed(3) });
+      push(t, 'gain', { gain: +(opts.boost * (0.92 + rnd() * 0.16)).toFixed(3) });
       t += 12 + rnd() * 12;
     }
   }
@@ -357,7 +353,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 const seed = parseInt(args.seed || '343', 10);
 const boost = parseFloat(args.boost || '1.3');
-const coverage = args.coverage === 'v1' ? 'v1' : 'full';
+const coverage = args.coverage === 'full' ? 'full' : 'autovj';
 const spectrumSecs = parseFloat(args['spectrum-secs'] || '40');
 const beatSecs = parseFloat(args['beat-secs'] || '20');
 const schedOpts = { boost, spectrumSecs, beatSecs, coverage };
@@ -482,10 +478,10 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `
   (() => { let s = ${seed} >>> 0;
     Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   })();` });
-// full coverage starts the pointer in smear (conductor rotates modes);
-// v1 keeps the original mouse=off. lfo explicitly on in full (it is the
-// engine default too — v1 had it on without knowing). fx pool stays the
-// default 27: rotate is conductor-dealt, never random-beat spam.
+// autovj (default): mouse off, no brush modes, lfo left at the engine
+// default (on), fx pool the default 27 — the engine's normal auto-vj
+// plus seeded spectrum/beat reactivity and gain. full coverage starts
+// the pointer in smear and forces lfo on for its conductor rotation.
 const mouse0 = coverage === 'full' ? 'smear' : 'off';
 const url = `${baseUrl}?autovj=1&gain=${boost}&reactivity=spectrum&mouse=${mouse0}` +
   (coverage === 'full' ? '&lfo=1' : '');
@@ -723,7 +719,7 @@ if (perfLog) {
     renderedDuration: perfLog.renderedDuration,
     mime: perfLog.mime,
     images: imageFiles.length,
-    note: 'conductor actions are the provable coverage floor; engine beat/generative fx picks are seeded via Math.random but not individually logged',
+    note: coverage === 'full' ? 'conductor actions are the provable coverage floor; engine beat/generative fx picks are seeded via Math.random but not individually logged' : 'normal auto-vj seeded: logged actions are only seeded gain + spectrum/beat reactivity; engine generative/beat fx picks, stem swaps and ascii changes are seeded via Math.random but not individually logged',
     coverageSummary: summarizeCoverage(perfLog.log),
     schedule: perfLog.schedule,
     executed: perfLog.log,
