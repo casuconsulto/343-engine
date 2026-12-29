@@ -32,7 +32,6 @@ resolution works, the WebGL pipeline handles scaling and aspect
 ratio. for a custom server or offline static viewer,
 `node generate-manifest.js` rebuilds the image catalog by hand.
 
-
 ---
 
 ## highlights
@@ -207,3 +206,10 @@ send `Access-Control-Allow-Origin` and the `<audio>` element needs
 ## license
 
 this project is licensed under the **WTFPL** (Do What The Fuck You Want To Public License) — see the [LICENSE](LICENSE) file.
+
+## glossary
+
+| term | meaning |
+|---|---|
+| casuconsulto | the org that owns these projects (and its domain) |
+| la.* | modules of the local agent (the program on the maintainer's own machine) |
